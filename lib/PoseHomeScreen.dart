@@ -139,6 +139,7 @@ class _PoseHomeScreenState extends State<PoseHomeScreen>
       _feedbackController.forward();
     }
   }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -973,10 +974,6 @@ class APECSApp extends StatelessWidget {
     );
   }
 }
-
-// ═══════════════════════════════════════════════════════════════════════════════
-//  HOME SCREEN
-// ═══════════════════════════════════════════════════════════════════════════════
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
