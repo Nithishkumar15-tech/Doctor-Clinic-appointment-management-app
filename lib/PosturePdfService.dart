@@ -4,7 +4,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
-
 import 'PoseHomeScreen.dart';
 
 class PosturePdfService {
@@ -55,8 +54,8 @@ class PosturePdfService {
   static String _pad(int n) => n.toString().padLeft(2, '0');
   static Future<File> generateReport({
     required Uint8List measurementImage,
-    required PostureReport report,
-  }) async
+    required PostureReport report,}
+  ) async
   {
 
     final pdf = pw.Document();

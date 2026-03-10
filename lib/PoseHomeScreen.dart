@@ -1204,7 +1204,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             ),
           ),
           const SizedBox(height: 20),
-          // Info cards
           Row(
             children: [
               Expanded(child: _InfoTile(icon: Icons.straighten, title: '7 Measurements',
