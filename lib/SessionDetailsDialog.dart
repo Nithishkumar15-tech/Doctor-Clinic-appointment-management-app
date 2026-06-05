@@ -248,30 +248,26 @@ class _SessionDetailsDialogState extends State<SessionDetailsDialog> {
 
       if (response.sessions.isEmpty) return;
 
-      /// ✅ Pick correct payment
-      final DoctorPayment selectedPayment =
-      response.sessions.firstWhere(
+      final DoctorPayment selectedPayment = response.sessions.firstWhere(
             (p) => p.id == widget.payment.id,
         orElse: () => response.sessions.first,
       );
 
-      for (final session in selectedPayment.sessions) {
-        debugPrint("🟢 INITIAL FETCH RESULT");
-        debugPrint("📅 Session Index: ${session.index}");
-        debugPrint("🧑 Handled By (API): ${session.sessionHandledDisplay}");
-        debugPrint("💊 Treatment (API): ${session.treatment}");
-        debugPrint("💊 DocterId: ${widget.doctorId}");
-        debugPrint("💊 Docternamer===== ${widget.username}");
-        debugPrint("------------------------------------------------");
-      }
+      if (!mounted) return;
 
       setState(() {
         payment = selectedPayment;
+        // ✅ Rebuild expanded list to match new session count
         enquiryExpanded =
         List<bool>.filled(payment.sessions.length, false);
+        // ✅ Clear stale treatment controllers so they reload fresh values
+        treatmentControllers.clear();
+        // ✅ Clear stale doctor selections so they reload from fresh sessions
+        selectedDoctors.clear();
       });
 
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -286,7 +282,7 @@ class _SessionDetailsDialogState extends State<SessionDetailsDialog> {
   }
 
 
-  Future<void> _reloadDoctorPayments(int expandedIndex) async {
+  Future<void> _reloadDoctorPayments([int expandedIndex = 0]) async {
     try {
       final response = await AppointmentApiService.getDoctorPayments(
         doctorId: widget.doctorId,
@@ -295,30 +291,20 @@ class _SessionDetailsDialogState extends State<SessionDetailsDialog> {
 
       if (response.sessions.isEmpty) return;
 
-      final DoctorPayment payment = response.sessions.first;
+      final DoctorPayment freshPayment = response.sessions.firstWhere(
+            (p) => p.id == widget.payment.id,
+        orElse: () => response.sessions.first,
+      );
 
       setState(() {
-        widget.payment.sessions
-          ..clear()
-          ..addAll(payment.sessions);
-
-        enquiryExpanded =
-        List<bool>.filled(widget.payment.sessions.length, false);
-
+        payment = freshPayment;
+        enquiryExpanded = List<bool>.filled(payment.sessions.length, false);
         if (expandedIndex < enquiryExpanded.length) {
           enquiryExpanded[expandedIndex] = true;
         }
+        treatmentControllers.clear();
+        selectedDoctors.clear();
       });
-
-      // ================== 🔥 PRINT CURRENT VALUES 🔥 ==================
-
-      final session = payment.sessions[expandedIndex];
-
-      debugPrint("🟢 CREATE ROOM → FETCH RESULT");
-      debugPrint("🧑 Handled By (API): ${session.sessionHandledDisplay}");
-      debugPrint("💊 Treatment (API): ${session.treatment}");
-      debugPrint("📅 Session Index: ${session.index}");
-      debugPrint("------------------------------------------------");
 
     } catch (e) {
       debugPrint("Reload failed: $e");
@@ -543,7 +529,7 @@ class _SessionDetailsDialogState extends State<SessionDetailsDialog> {
 
 
 
-    final SessionSlot slot = widget.payment.sessions.first;
+    final SessionSlot slot = payment.sessions.first;
 
     final DateTime sessionDateTime = slot.scheduledAt;
 
@@ -599,7 +585,7 @@ class _SessionDetailsDialogState extends State<SessionDetailsDialog> {
               Text(
                 "Package: ${widget.payment.packageSnapshot.packageName} | "
                     "Concern: ${widget.payment.packageSnapshot.concern} | "
-                    "Total Sessions: ${widget.payment.sessions.length}",
+                    "Total Sessions: ${payment.sessions.length}",
                 style: GoogleFonts.poppins(
                   fontSize: 12,
                   color: const Color(0xFF475569),
@@ -616,8 +602,7 @@ class _SessionDetailsDialogState extends State<SessionDetailsDialog> {
                     const Color(0xFFE5E7EB),
                     Colors.black,
                     onTap: () async {
-                      final updatedPayment =
-                      await showDialog<DoctorPayment>(
+                      final updatedPayment = await showDialog<DoctorPayment>(
                         context: context,
                         barrierDismissible: false,
                         builder: (_) => EditSessionsDialog(
@@ -625,11 +610,25 @@ class _SessionDetailsDialogState extends State<SessionDetailsDialog> {
                         ),
                       );
 
+                      // ✅ If dialog returned updated payment, update state AND reload from server
                       if (updatedPayment != null && mounted) {
+
                         setState(() {
                           payment = updatedPayment;
                           enquiryExpanded =
                           List<bool>.filled(payment.sessions.length, false);
+                        });
+
+                        debugPrint("========= LOCAL UPDATED SESSIONS =========");
+
+                        for (final s in payment.sessions) {
+                          debugPrint("Session: ${s.index}");
+                          debugPrint("Date: ${s.date}");
+                          debugPrint("Time: ${s.time}");
+                        }
+                        Future.microtask(() async {
+                          await loadSessions();
+                          await _reloadDoctorPayments();
                         });
                       }
                     },
@@ -759,8 +758,8 @@ class _SessionDetailsDialogState extends State<SessionDetailsDialog> {
               const SizedBox(height: 10),
 
 
-              ...List.generate(widget.payment.sessions.length, (index) {
-                final session = widget.payment.sessions[index];
+              ...List.generate(payment.sessions.length, (index) {
+                final session = payment.sessions[index];
                 final DateTime sessionDateTime =
                 session.scheduledDateTime.toLocal(); // ✅ CORRECT
                 return Column(
@@ -1002,19 +1001,12 @@ class _SessionDetailsDialogState extends State<SessionDetailsDialog> {
       },
     );
   }
-
-
-  // ================= ENQUIRY =================
   Widget _enquirySection(int index) {
     final session = payment.sessions[index];
-
-    /// ✅ SESSION-WISE CONTROLLER (AUTO FILLED)
     treatmentControllers.putIfAbsent(
       index,
           () => TextEditingController(text: session.treatment ?? ""),
     );
-
-    /// ✅ SESSION-WISE DOCTOR AUTO SELECT
     if (!selectedDoctors.containsKey(index) &&
         session.sessionHandled != null &&
         doctors.isNotEmpty) {
@@ -1122,7 +1114,7 @@ class _SessionDetailsDialogState extends State<SessionDetailsDialog> {
       String? handledBy,
       String? treatment,
       ) {
-    final session = widget.payment.sessions[index];
+    final session = payment.sessions[index];
     final cache = roomCache[index];
 
     return Container(

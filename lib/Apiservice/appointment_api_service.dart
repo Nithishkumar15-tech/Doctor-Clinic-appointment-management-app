@@ -522,7 +522,8 @@ import '../utils/ApiConstants.dart';
 
   /// UPDATE SESSIONS
   static Future<Map<String, dynamic>> updateSessions(
-      SessionUpdateRequest request) async {
+      SessionUpdateRequest request) async
+  {
 
     /// 🔹 PRINT REQUEST
     debugPrint("===== UPDATE SESSIONS API REQUEST =====");

@@ -83,16 +83,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Deep link -->
-            <intent-filter android:autoVerify="true">
+<!--
+            &lt;!&ndash; Deep link &ndash;&gt;
+            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
+
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+
                 <data
-                    android:scheme="https"
-                    android:host="www.zeromedixine.com"
-                    android:pathPrefix="/doctor/join" />
+                    android:scheme="zeromedixine"
+                    android:host="doctor"
+                    android:pathPrefix="/join"/>
             </intent-filter>
+-->
 
         </activity>
 

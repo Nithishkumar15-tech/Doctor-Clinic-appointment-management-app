@@ -18,8 +18,9 @@ class EditSessionsDialog extends StatefulWidget {
 }
 
 class _EditSessionsDialogState extends State<EditSessionsDialog> {
-  bool autoApply = true;
+  bool autoApply = false;
   bool saving = false;
+  bool showAllSessions = false;
   int intervalDays = 1;
 
   final TextEditingController intervalController =
@@ -35,7 +36,9 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
   void initState() {
     super.initState();
 
-    sessionDates = widget.payment.sessions
+    final int total = widget.payment.packageSnapshot.sessionsCount;
+
+    final existingDates = widget.payment.sessions
         .map((e) => DateTime(
       e.scheduledAt.year,
       e.scheduledAt.month,
@@ -43,15 +46,38 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
     ))
         .toList();
 
-    sessionTimes = widget.payment.sessions
+    final existingTimes = widget.payment.sessions
         .map((e) => TimeOfDay(
       hour: e.scheduledAt.hour,
       minute: e.scheduledAt.minute,
     ))
         .toList();
 
-    if (sessionDates.isNotEmpty) baseDate = sessionDates.first;
+    sessionDates = List.generate(total, (i) {
+      if (i < existingDates.length) return existingDates[i];
+      return null;
+    });
+
+    sessionTimes = List.generate(total, (i) {
+      if (i < existingTimes.length) return existingTimes[i];
+      return null;
+    });
+
+    if (sessionDates.isNotEmpty && sessionDates.first != null) {
+      baseDate = sessionDates.first;
+    }
   }
+
+  // ================= HELPERS =================
+  bool _isFilled(int index) =>
+      sessionDates[index] != null && sessionTimes[index] != null;
+
+  int get _filledCount =>
+      List.generate(sessionDates.length, (i) => i)
+          .where((i) => _isFilled(i))
+          .length;
+
+  int get _emptyCount => sessionDates.length - _filledCount;
 
   // ================= FORMATTERS =================
   String _dateText(DateTime? d) =>
@@ -67,19 +93,22 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
   // ================= UI =================
   @override
   Widget build(BuildContext context) {
+    final int total = widget.payment.packageSnapshot.sessionsCount;
+
+    final List<int> visibleIndexes = List.generate(total, (i) => i)
+        .where((i) => _isFilled(i) || showAllSessions)
+        .toList();
+
     return Dialog(
       backgroundColor: Colors.white,
-      insetPadding:
-      const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // ================= HEADER =================
+            // ── HEADER ──
             Row(
               children: [
                 Expanded(
@@ -96,7 +125,7 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        widget.payment.packageSnapshot.packageName,
+                        "${widget.payment.packageSnapshot.packageName}  •  $total Sessions",
                         style: GoogleFonts.poppins(
                           fontSize: 13,
                           color: const Color(0xFF64748B),
@@ -114,7 +143,7 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
 
             const SizedBox(height: 12),
 
-            // ================= AUTO APPLY =================
+            // ── AUTO APPLY ──
             SwitchListTile(
               value: autoApply,
               contentPadding: EdgeInsets.zero,
@@ -126,7 +155,6 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
               subtitle: const Text("Date interval based scheduling"),
               onChanged: (v) {
                 setState(() => autoApply = v);
-
                 if (v && baseDate != null) {
                   _applyToAllDates();
                   setState(() {});
@@ -146,7 +174,6 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
                       keyboardType: TextInputType.number,
                       onChanged: (v) {
                         intervalDays = int.tryParse(v) ?? 1;
-
                         if (autoApply && baseDate != null) {
                           _applyToAllDates();
                           setState(() {});
@@ -167,18 +194,43 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
 
             const SizedBox(height: 14),
 
-            // ================= SESSION LIST =================
+            // ── SESSION LIST ──
             Flexible(
               child: ListView.builder(
                 shrinkWrap: true,
-                itemCount: sessionDates.length,
-                itemBuilder: (_, i) => _sessionCard(i),
+                itemCount: visibleIndexes.length,
+                itemBuilder: (_, i) => _sessionCard(visibleIndexes[i]),
               ),
             ),
 
+            // ── VIEW MORE / VIEW LESS ──
+            if (_emptyCount > 0) ...[
+              const SizedBox(height: 4),
+              TextButton.icon(
+                onPressed: () =>
+                    setState(() => showAllSessions = !showAllSessions),
+                icon: Icon(
+                  showAllSessions
+                      ? Icons.keyboard_arrow_up
+                      : Icons.keyboard_arrow_down,
+                  size: 18,
+                  color: const Color(0xFF2563EB),
+                ),
+                label: Text(
+                  showAllSessions
+                      ? "View Less"
+                      : "View More ($_emptyCount empty • $total total sessions)",
+                  style: const TextStyle(
+                    color: Color(0xFF2563EB),
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+
             const SizedBox(height: 16),
 
-            // ================= ACTION BUTTONS =================
+            // ── ACTION BUTTONS ──
             Row(
               children: [
                 Expanded(
@@ -216,12 +268,12 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
                       ),
                     )
                         : const Text(
-                    "Update",
-    style: TextStyle(
-    color: Colors.white,
-    fontWeight: FontWeight.bold,
-    ),
-    ),
+                      "Update",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -234,19 +286,50 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
 
   // ================= SESSION CARD =================
   Widget _sessionCard(int index) {
+    final bool filled = _isFilled(index);
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(
+          color: filled
+              ? const Color(0xFFE5E7EB)
+              : const Color(0xFFFCA5A5),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            "Session ${index + 1}",
-            style: const TextStyle(fontWeight: FontWeight.w600),
+          Row(
+            children: [
+              Text(
+                "Session ${index + 1}",
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding:
+                const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: filled
+                      ? const Color(0xFFDCFCE7)
+                      : const Color(0xFFFEE2E2),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  filled ? "Scheduled" : "Not scheduled",
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: filled
+                        ? const Color(0xFF16A34A)
+                        : const Color(0xFFDC2626),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           Row(
@@ -284,13 +367,13 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
         return Theme(
           data: Theme.of(context).copyWith(
             datePickerTheme: const DatePickerThemeData(
-              backgroundColor: Colors.white, // ✅ white background
+              backgroundColor: Colors.white,
               headerBackgroundColor: Colors.white,
               headerForegroundColor: Colors.black,
               surfaceTintColor: Colors.white,
             ),
             colorScheme: const ColorScheme.light(
-              primary: Color(0xFF0D9488), // teal highlight
+              primary: Color(0xFF0D9488),
               onPrimary: Colors.white,
               onSurface: Colors.black,
             ),
@@ -301,7 +384,6 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
     );
 
     if (d == null) return;
-
     sessionDates[index] = d;
 
     if (autoApply && index == 0) {
@@ -312,27 +394,26 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
     setState(() {});
   }
 
-
   Future<void> _pickTime(int index) async {
     final t = await showTimePicker(
       context: context,
       initialTime: sessionTimes[index] ?? TimeOfDay.now(),
       builder: (context, child) {
         return MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(alwaysUse24HourFormat: false),
+          data:
+          MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
           child: Theme(
             data: Theme.of(context).copyWith(
               timePickerTheme: const TimePickerThemeData(
-                backgroundColor: Colors.white, // ✅ picker background
+                backgroundColor: Colors.white,
                 hourMinuteTextColor: Colors.black,
                 dayPeriodTextColor: Colors.black,
-                dialHandColor: Color(0xFF0D9488), // teal hand
+                dialHandColor: Color(0xFF0D9488),
                 dialBackgroundColor: Color(0xFFF1F5F9),
                 entryModeIconColor: Colors.black,
               ),
               colorScheme: const ColorScheme.light(
-                primary: Color(0xFF0D9488), // OK / SELECT button
+                primary: Color(0xFF0D9488),
                 onPrimary: Colors.white,
                 onSurface: Colors.black,
               ),
@@ -344,45 +425,78 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
     );
 
     if (t == null) return;
-
     sessionTimes[index] = t;
     setState(() {});
   }
 
-
   // ================= AUTO APPLY DATE ONLY =================
   void _applyToAllDates() {
     if (baseDate == null) return;
-
     for (int i = 0; i < sessionDates.length; i++) {
-      sessionDates[i] =
-          baseDate!.add(Duration(days: i * intervalDays));
+      sessionDates[i] = baseDate!.add(Duration(days: i * intervalDays));
     }
   }
 
-// ================= SAVE =================
+  // ================= SAVE =================
   Future<void> _save() async {
+    // ── Collect only sessions that have BOTH date AND time filled ──
+    final filledIndexes = List.generate(sessionDates.length, (i) => i)
+        .where((i) => _isFilled(i))
+        .toList();
+
+    // ── Validation: must fill at least one session ──
+    if (filledIndexes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Please schedule at least one session."),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+    for (int i = 0; i < sessionDates.length; i++) {
+      final hasDate = sessionDates[i] != null;
+      final hasTime = sessionTimes[i] != null;
+
+      if (hasDate && !hasTime) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              "Please select time for Session ${i + 1}",
+            ),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+
+      if (!hasDate && hasTime) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              "Please select date for Session ${i + 1}",
+            ),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+    }
+
     setState(() => saving = true);
 
     try {
-      // 🔹 1. Build API payload
-      final updateItems = List.generate(sessionDates.length, (i) {
+      // ── Build request items for filled sessions only ──
+      final updateItems = filledIndexes.map((i) {
         final d = sessionDates[i]!;
         final t = sessionTimes[i]!;
-
         return SessionUpdateItem(
           index: i + 1,
-          dateTime: DateTime(
-            d.year,
-            d.month,
-            d.day,
-            t.hour,
-            t.minute,
-          ),
+          dateTime: DateTime(d.year, d.month, d.day, t.hour, t.minute),
         );
-      });
+      }).toList();
 
-      // 🔹 2. Call API
+      // ── Fire API ──
       await AppointmentApiService.updateSessions(
         SessionUpdateRequest(
           addSessionId: widget.payment.id,
@@ -390,64 +504,87 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
         ),
       );
 
-      // 🔹 3. Build UPDATED SessionSlot list (LOCAL STATE)
-      final updatedSessions =
-      List.generate(widget.payment.sessions.length, (i) {
-        final old = widget.payment.sessions[i];
-        final dt = updateItems[i].dateTime;
+      // ── Rebuild updated session list ──
+      // Existing slots  → merge new datetime in
+      // New slots (beyond existing list) → create a fresh SessionSlot
+      final updatedSessions = filledIndexes.map((i) {
+        final d = sessionDates[i]!;
+        final t = sessionTimes[i]!;
+        final dt = DateTime(d.year, d.month, d.day, t.hour, t.minute);
 
+        if (i < widget.payment.sessions.length) {
+          // ── Update existing slot ──
+          final old = widget.payment.sessions[i];
+          return SessionSlot(
+            index: old.index,
+            date: DateFormat("yyyy-MM-dd").format(dt),
+            time: DateFormat("HH:mm").format(dt),
+            scheduledAt: dt,
+            sendReminder: old.sendReminder,
+            treatment: old.treatment,
+            sessionHandled: old.sessionHandled,
+            sessionHandledDisplay: old.sessionHandledDisplay,
+            chiefComplaints: old.chiefComplaints,
+            enquiryNotes: old.enquiryNotes,
+            enquiryUpdatedBy: old.enquiryUpdatedBy,
+            enquiryUpdatedAt: old.enquiryUpdatedAt,
+            patientRoom: old.patientRoom,
+            doctorRoom: old.doctorRoom,
+          );
+        }
+
+        // ── Brand-new slot (was empty before) ──
         return SessionSlot(
-          index: old.index,
+          index: i + 1,
           date: DateFormat("yyyy-MM-dd").format(dt),
           time: DateFormat("HH:mm").format(dt),
           scheduledAt: dt,
-          sendReminder: old.sendReminder,
-
-          // 🔒 preserve existing values
-          treatment: old.treatment,
-          sessionHandled: old.sessionHandled,
-          sessionHandledDisplay: old.sessionHandledDisplay,
-          chiefComplaints: old.chiefComplaints,
-          enquiryNotes: old.enquiryNotes,
-          enquiryUpdatedBy: old.enquiryUpdatedBy,
-          enquiryUpdatedAt: old.enquiryUpdatedAt,
-          patientRoom: old.patientRoom,
-          doctorRoom: old.doctorRoom,
+          sendReminder: false,
+          treatment: null,
+          sessionHandled: "",
+          sessionHandledDisplay: null,
+          chiefComplaints: null,
+          enquiryNotes: null,
+          enquiryUpdatedBy: null,
+          enquiryUpdatedAt: null,
+          patientRoom: null,
+          doctorRoom: null,
         );
-      });
+      }).toList();
 
-      // 🔹 4. Return UPDATED DoctorPayment (DO NOT just return true)
+      if (!mounted) return;
+
       Navigator.pop(
         context,
-          DoctorPayment(
-            id: widget.payment.id,
-            appointmentId: widget.payment.appointmentId,
-            session: widget.payment.session,
-            doctorAssigned: widget.payment.doctorAssigned,
-            packageSnapshot: widget.payment.packageSnapshot,
-            sessions: updatedSessions,
-            status: widget.payment.status,
-            createdAt: widget.payment.createdAt,
-            updatedAt: DateTime.now(),
-            customer: widget.payment.customer,
-            appointment: widget.payment.appointment,
-            createdByDoctor: widget.payment.createdByDoctor,
-
-            // ✅ REQUIRED FIELDS
-            consentForm: widget.payment.consentForm,
-            invoice: widget.payment.invoice,
-          )
-
+        DoctorPayment(
+          id: widget.payment.id,
+          appointmentId: widget.payment.appointmentId,
+          session: widget.payment.session,
+          doctorAssigned: widget.payment.doctorAssigned,
+          packageSnapshot: widget.payment.packageSnapshot,
+          sessions: updatedSessions,
+          status: widget.payment.status,
+          createdAt: widget.payment.createdAt,
+          updatedAt: DateTime.now(),
+          customer: widget.payment.customer,
+          appointment: widget.payment.appointment,
+          createdByDoctor: widget.payment.createdByDoctor,
+          consentForm: widget.payment.consentForm,
+          invoice: widget.payment.invoice,
+        ),
       );
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Failed to update sessions")),
+        SnackBar(
+          content: Text("Failed to update sessions: ${e.toString()}"),
+          backgroundColor: Colors.red,
+        ),
       );
     } finally {
       if (mounted) setState(() => saving = false);
     }
   }
-
 
   // ================= PICKER BOX =================
   Widget _pickerBox({
@@ -474,9 +611,3 @@ class _EditSessionsDialogState extends State<EditSessionsDialog> {
     );
   }
 }
-
-
-
-
-
-

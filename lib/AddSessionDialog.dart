@@ -21,13 +21,13 @@ class ScheduleSessionDialog extends StatefulWidget {
   });
 
   @override
-  State<ScheduleSessionDialog> createState() =>
-      _ScheduleSessionDialogState();
+  State<ScheduleSessionDialog> createState() => _ScheduleSessionDialogState();
 }
 
 class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
-  bool autoApply = true;
+  bool autoApply = false;
   bool loading = false;
+  bool showAllSessions = false;
 
   int intervalDays = 1;
 
@@ -47,14 +47,22 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
   @override
   void initState() {
     super.initState();
-
-    sessionDates =
-    List<DateTime?>.filled(widget.sessionsCount, null);
-    sessionTimes =
-    List<TimeOfDay?>.filled(widget.sessionsCount, null);
-    manualTimeEdited =
-    List<bool>.filled(widget.sessionsCount, false);
+    sessionDates = List<DateTime?>.filled(widget.sessionsCount, null);
+    sessionTimes = List<TimeOfDay?>.filled(widget.sessionsCount, null);
+    manualTimeEdited = List<bool>.filled(widget.sessionsCount, false);
   }
+
+  // ───────────── HELPERS ─────────────
+
+  bool _isFilled(int index) =>
+      sessionDates[index] != null && sessionTimes[index] != null;
+
+  int get _filledCount =>
+      List.generate(sessionDates.length, (i) => i)
+          .where((i) => _isFilled(i))
+          .length;
+
+  int get _emptyCount => widget.sessionsCount - _filledCount;
 
   // ───────────── FORMATTERS ─────────────
 
@@ -64,39 +72,30 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
   String _uiTime12(TimeOfDay? t) {
     if (t == null) return "Select time";
     final now = DateTime.now();
-    final dt =
-    DateTime(now.year, now.month, now.day, t.hour, t.minute);
+    final dt = DateTime(now.year, now.month, now.day, t.hour, t.minute);
     return DateFormat("hh:mm a").format(dt);
   }
 
-  String _apiDate(DateTime d) =>
-      DateFormat("yyyy-MM-dd").format(d);
+  String _apiDate(DateTime d) => DateFormat("yyyy-MM-dd").format(d);
 
   String _apiTime(TimeOfDay t) =>
       "${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}";
 
-  // ───────────── AUTO APPLY LOGIC (FIXED) ─────────────
+  // ───────────── AUTO APPLY ─────────────
 
   void _applyDatesOnly() {
     if (baseDate == null) return;
-
     for (int i = 0; i < widget.sessionsCount; i++) {
-      sessionDates[i] =
-          baseDate!.add(Duration(days: i * intervalDays));
+      sessionDates[i] = baseDate!.add(Duration(days: i * intervalDays));
     }
     setState(() {});
   }
 
   void _applyFromBase() {
     if (baseDate == null || baseTime == null) return;
-
     for (int i = 0; i < widget.sessionsCount; i++) {
-      sessionDates[i] =
-          baseDate!.add(Duration(days: i * intervalDays));
-
-      if (!manualTimeEdited[i]) {
-        sessionTimes[i] = baseTime;
-      }
+      sessionDates[i] = baseDate!.add(Duration(days: i * intervalDays));
+      if (!manualTimeEdited[i]) sessionTimes[i] = baseTime;
     }
     setState(() {});
   }
@@ -105,17 +104,14 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
 
   List<Map<String, dynamic>> _buildSessions() {
     final List<Map<String, dynamic>> list = [];
-
     for (int i = 0; i < widget.sessionsCount; i++) {
-      if (sessionDates[i] == null || sessionTimes[i] == null) {
-        return [];
+      if (_isFilled(i)) {
+        list.add({
+          "index": i + 1,
+          "date": _apiDate(sessionDates[i]!),
+          "time": _apiTime(sessionTimes[i]!),
+        });
       }
-
-      list.add({
-        "index": i + 1,
-        "date": _apiDate(sessionDates[i]!),
-        "time": _apiTime(sessionTimes[i]!),
-      });
     }
     return list;
   }
@@ -123,12 +119,12 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
   // ───────────── SAVE ─────────────
 
   Future<void> _saveSessions() async {
-    final sessions = _buildSessions();
-    if (sessions.isEmpty) {
-      _toast("Please select all sessions");
+    if (sessionDates[0] == null || sessionTimes[0] == null) {
+      _toast("Please select date and time for Session 1");
       return;
     }
 
+    final sessions = _buildSessions();
     setState(() => loading = true);
 
     final body = {
@@ -164,17 +160,17 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
     }
   }
 
-  // ───────────── UI (UNCHANGED) ─────────────
+  // ───────────── UI ─────────────
 
   @override
   Widget build(BuildContext context) {
+    // Always show session 1; rest only when expanded
+    final int visibleCount = showAllSessions ? widget.sessionsCount : 1;
+
     return Dialog(
       backgroundColor: Colors.white,
-      insetPadding:
-      const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: SizedBox(
         width: double.infinity,
         child: Padding(
@@ -182,7 +178,7 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              /// HEADER
+              // ── HEADER ──
               Row(
                 children: [
                   Expanded(
@@ -194,11 +190,12 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
                           style: GoogleFonts.poppins(
                             fontSize: 18,
                             fontWeight: FontWeight.w600,
+                            color: const Color(0xFF0F172A),
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          widget.customerName,
+                          "${widget.customerName}  •  ${widget.sessionsCount} Sessions",
                           style: GoogleFonts.poppins(
                             fontSize: 13,
                             color: const Color(0xFF64748B),
@@ -208,22 +205,29 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(Icons.close, color: Colors.grey),
                     onPressed: () => Navigator.pop(context),
-                  )
+                  ),
                 ],
               ),
 
               const SizedBox(height: 12),
 
+              // ── AUTO APPLY SWITCH ──
               SwitchListTile(
                 value: autoApply,
-                activeColor: const Color(0xFF2563EB), // ✅ BLUE
-                activeTrackColor: const Color(0xFF93C5FD), // light blue track
+                activeColor: const Color(0xFF2563EB),
+                activeTrackColor: const Color(0xFF93C5FD),
                 contentPadding: EdgeInsets.zero,
-                title: const Text("Auto apply from Session 1"),
-                subtitle: const Text("Interval based scheduling"),
-                onChanged: (v) => setState(() => autoApply = v),
+                title: const Text(
+                  "Auto apply from Session 1",
+                  style: TextStyle(fontWeight: FontWeight.w500),
+                ),
+                subtitle: const Text("Date interval based scheduling"),
+                onChanged: (v) {
+                  setState(() => autoApply = v);
+                  if (v && baseDate != null) _applyDatesOnly();
+                },
               ),
 
               if (autoApply)
@@ -238,12 +242,12 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
                         keyboardType: TextInputType.number,
                         onChanged: (v) {
                           intervalDays = int.tryParse(v) ?? 1;
-                          if (autoApply && baseDate != null) {
-                            _applyDatesOnly();
-                          }
+                          if (autoApply && baseDate != null) _applyDatesOnly();
                         },
                         decoration: InputDecoration(
                           isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 10),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
@@ -255,20 +259,55 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
 
               const SizedBox(height: 14),
 
+              // ── SESSION LIST ──
               Flexible(
                 child: ListView.builder(
                   shrinkWrap: true,
-                  itemCount: widget.sessionsCount,
+                  itemCount: visibleCount,
                   itemBuilder: (_, i) => _sessionCard(i),
                 ),
               ),
 
-              const SizedBox(height: 16),
+              // ── VIEW MORE / VIEW LESS ──
+              if (widget.sessionsCount > 1) ...[
+                const SizedBox(height: 4),
+                TextButton.icon(
+                  onPressed: () =>
+                      setState(() => showAllSessions = !showAllSessions),
+                  icon: Icon(
+                    showAllSessions
+                        ? Icons.keyboard_arrow_up
+                        : Icons.keyboard_arrow_down,
+                    size: 18,
+                    color: const Color(0xFF2563EB),
+                  ),
+                  label: Text(
+                    showAllSessions
+                        ? "View Less"
+                        : "View More ($_emptyCount empty • ${widget.sessionsCount} total sessions)",
+                    style: const TextStyle(
+                      color: Color(0xFF2563EB),
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ],
 
+              const SizedBox(height: 12),
+
+              // ── CANCEL / SAVE ──
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF475569),
+                        side: const BorderSide(color: Color(0xFFE5E7EB)),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
                       onPressed: () => Navigator.pop(context),
                       child: const Text("Cancel"),
                     ),
@@ -280,6 +319,7 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
                         backgroundColor: const Color(0xFF2563EB),
                         foregroundColor: Colors.white,
                         elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
                         ),
@@ -294,9 +334,11 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
                           color: Colors.white,
                         ),
                       )
-                          : const Text("Save"),
+                          : const Text(
+                        "Save",
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
                     ),
-
                   ),
                 ],
               ),
@@ -307,22 +349,60 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
     );
   }
 
+  // ───────────── SESSION CARD ─────────────
+
   Widget _sessionCard(int index) {
+    final bool filled = _isFilled(index);
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xFFE5E7EB)),
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          // Red border for unfilled, grey for scheduled
+          color: filled
+              ? const Color(0xFFE5E7EB)
+              : const Color(0xFFFCA5A5),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            "Session ${index + 1}",
-            style: const TextStyle(fontWeight: FontWeight.w600),
+          // ── Session label + badge ──
+          Row(
+            children: [
+              Text(
+                "Session ${index + 1}",
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding:
+                const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: filled
+                      ? const Color(0xFFDCFCE7) // green bg
+                      : const Color(0xFFFEE2E2), // red bg
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  filled ? "Scheduled" : "Not scheduled",
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: filled
+                        ? const Color(0xFF16A34A) // green text
+                        : const Color(0xFFDC2626), // red text
+                  ),
+                ),
+              ),
+            ],
           ),
+
           const SizedBox(height: 10),
+
+          // ── Date + Time pickers ──
           Row(
             children: [
               Expanded(
@@ -332,10 +412,28 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
                   onTap: () async {
                     final d = await showDatePicker(
                       context: context,
-                      initialDate: DateTime.now(),
+                      initialDate: sessionDates[index] ?? DateTime.now(),
                       firstDate: DateTime.now(),
                       lastDate:
                       DateTime.now().add(const Duration(days: 365)),
+                      builder: (context, child) {
+                        return Theme(
+                          data: Theme.of(context).copyWith(
+                            datePickerTheme: const DatePickerThemeData(
+                              backgroundColor: Colors.white,
+                              headerBackgroundColor: Colors.white,
+                              headerForegroundColor: Colors.black,
+                              surfaceTintColor: Colors.white,
+                            ),
+                            colorScheme: const ColorScheme.light(
+                              primary: Color(0xFF0D9488),
+                              onPrimary: Colors.white,
+                              onSurface: Colors.black,
+                            ),
+                          ),
+                          child: child!,
+                        );
+                      },
                     );
                     if (d != null) {
                       sessionDates[index] = d;
@@ -356,12 +454,35 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
                   onTap: () async {
                     final t = await showTimePicker(
                       context: context,
-                      initialTime: TimeOfDay.now(),
+                      initialTime: sessionTimes[index] ?? TimeOfDay.now(),
+                      builder: (context, child) {
+                        return MediaQuery(
+                          data: MediaQuery.of(context)
+                              .copyWith(alwaysUse24HourFormat: false),
+                          child: Theme(
+                            data: Theme.of(context).copyWith(
+                              timePickerTheme: const TimePickerThemeData(
+                                backgroundColor: Colors.white,
+                                hourMinuteTextColor: Colors.black,
+                                dayPeriodTextColor: Colors.black,
+                                dialHandColor: Color(0xFF0D9488),
+                                dialBackgroundColor: Color(0xFFF1F5F9),
+                                entryModeIconColor: Colors.black,
+                              ),
+                              colorScheme: const ColorScheme.light(
+                                primary: Color(0xFF0D9488),
+                                onPrimary: Colors.white,
+                                onSurface: Colors.black,
+                              ),
+                            ),
+                            child: child!,
+                          ),
+                        );
+                      },
                     );
                     if (t != null) {
                       sessionTimes[index] = t;
                       manualTimeEdited[index] = true;
-
                       if (index == 0) {
                         baseTime = t;
                         if (autoApply) _applyFromBase();
@@ -377,6 +498,8 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
       ),
     );
   }
+
+  // ───────────── PICKER BOX ─────────────
 
   Widget _pickerBox({
     required String text,
@@ -394,7 +517,7 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
         ),
         child: Row(
           children: [
-            Expanded(child: Text(text)),
+            Expanded(child: Text(text, overflow: TextOverflow.ellipsis)),
             Icon(icon, size: 16, color: Colors.grey),
           ],
         ),
@@ -404,8 +527,7 @@ class _ScheduleSessionDialogState extends State<ScheduleSessionDialog> {
 
   void _toast(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(msg)));
   }
 }

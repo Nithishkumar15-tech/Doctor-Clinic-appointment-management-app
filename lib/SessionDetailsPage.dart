@@ -9,10 +9,7 @@ import 'model/PaymentHistoryItem.dart';
 class SessionDetailsPage extends StatelessWidget {
   final PaymentHistoryItem payment;
 
-  const SessionDetailsPage({
-    super.key,
-    required this.payment,
-  });
+  const SessionDetailsPage({super.key, required this.payment});
 
   @override
   Widget build(BuildContext context) {
@@ -31,9 +28,7 @@ class SessionDetailsPage extends StatelessWidget {
             color: const Color(0xFF0F172A),
           ),
         ),
-        iconTheme: const IconThemeData(
-          color: Color(0xFF0F172A),
-        ),
+        iconTheme: const IconThemeData(color: Color(0xFF0F172A)),
       ),
 
       /// 🔹 BODY
@@ -41,7 +36,6 @@ class SessionDetailsPage extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-
             /// 🔹 ACTION BUTTONS
             Row(
               children: [
@@ -62,13 +56,13 @@ class SessionDetailsPage extends StatelessWidget {
                   onTap: () async {
                     try {
                       final success =
-                      await AppointmentApiService.sendConsentApi(
-                        appointmentId: payment.appointmentId,
-                        doctorName: payment.doctorAssigned,
-                        patientName: payment.customer.name,
-                        patientPhone: payment.customer.contact,
-                        sessionId: payment.sessionId,
-                      );
+                          await AppointmentApiService.sendConsentApi(
+                            appointmentId: payment.appointmentId,
+                            doctorName: payment.doctorAssigned,
+                            patientName: payment.customer.name,
+                            patientPhone: payment.customer.contact,
+                            sessionId: payment.sessionId,
+                          );
                       if (success && context.mounted) {
                         _showConsentSuccessDialog(context);
                       }
@@ -83,8 +77,6 @@ class SessionDetailsPage extends StatelessWidget {
                     }
                   },
                 ),
-
-
               ],
             ),
 
@@ -131,20 +123,13 @@ class SessionDetailsPage extends StatelessWidget {
     }
   }
 
-
   void _showConsentSuccessDialog(BuildContext context) {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
         backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-        title: const Icon(
-          Icons.verified,
-          color: Color(0xFF34D399),
-          size: 48,
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Icon(Icons.verified, color: Color(0xFF34D399), size: 48),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -160,10 +145,7 @@ class SessionDetailsPage extends StatelessWidget {
             Text(
               "Consent link has been sent to the patient's WhatsApp number.",
               textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                fontSize: 13,
-                color: Colors.black87,
-              ),
+              style: GoogleFonts.poppins(fontSize: 13, color: Colors.black87),
             ),
           ],
         ),
@@ -176,9 +158,6 @@ class SessionDetailsPage extends StatelessWidget {
       ),
     );
   }
-
-
-
 
   Future<bool?> _showAddSessionDialog(BuildContext context) {
     return showGeneralDialog<bool>(
@@ -212,14 +191,8 @@ class SessionDetailsPage extends StatelessWidget {
         return FadeTransition(
           opacity: animation,
           child: ScaleTransition(
-            scale: Tween<double>(
-              begin: 0.95,
-              end: 1.0,
-            ).animate(
-              CurvedAnimation(
-                parent: animation,
-                curve: Curves.easeOut,
-              ),
+            scale: Tween<double>(begin: 0.95, end: 1.0).animate(
+              CurvedAnimation(parent: animation, curve: Curves.easeOut),
             ),
             child: child,
           ),
@@ -243,7 +216,7 @@ class SessionDetailsPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-     /*     _infoRow("Payment ID", payment.id),
+          /*     _infoRow("Payment ID", payment.id),
           _infoRow("Appointment ID", payment.appointmentId),*/
           _infoRow("Customer", payment.customer.name),
           _infoRow("Package", payment.session.packageName),
@@ -251,23 +224,15 @@ class SessionDetailsPage extends StatelessWidget {
           _infoRow(
             "Duration",
             "${payment.session.sessionsCount} sessions"
-                "${payment.session.durationWeeks > 0
-                ? " • ${payment.session.durationWeeks} weeks"
-                : ""}",
+                "${payment.session.durationWeeks > 0 ? " • ${payment.session.durationWeeks} weeks" : ""}",
           ),
           _infoRow(
             "Amount",
             "${currencySymbol(payment.currency)} ${formatAmount(payment.amount, payment.currency)}",
           ),
 
-          _infoRow(
-            "Status",
-            payment.status.toUpperCase(),
-          ),
-          _infoRow(
-            "Created On",
-            _formatDate(payment.createdAt),
-          ),
+          _infoRow("Status", payment.status.toUpperCase()),
+          _infoRow("Created On", _formatDate(payment.createdAt)),
         ],
       ),
     );
